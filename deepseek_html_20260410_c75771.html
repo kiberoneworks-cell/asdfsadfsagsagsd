@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Mindustry Lite - Стены и улучшенный таймер</title>
+    <style>
+        * {
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background: #0a0f1e;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            font-family: 'Segoe UI', 'Courier New', monospace;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .game-container {
+            background: #1a1f2e;
+            border-radius: 28px;
+            padding: 20px;
+            box-shadow: 0 12px 28px rgba(0,0,0,0.5);
+            border: 1px solid #2d3e4b;
+        }
+
+        canvas {
+            display: block;
+            margin: 0 auto;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+            border-radius: 12px;
+            cursor: crosshair;
+        }
+
+        /* Верхняя панель с таймером (крупно) */
+        .timer-bar-container {
+            background: #0b0e16;
+            border-radius: 30px;
+            margin-bottom: 12px;
+            padding: 8px 15px;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            flex-wrap: wrap;
+            justify-content: space-between;
+        }
+        .timer-label {
+            font-weight: bold;
+            color: #ffd966;
+            background: #1e2a2f;
+            padding: 4px 12px;
+            border-radius: 40px;
+            font-size: 0.9rem;
+        }
+        .progress-wrapper {
+            flex-grow: 1;
+            background: #2a2f3f;
+            border-radius: 20px;
+            height: 28px;
+            overflow: hidden;
+            box-shadow: inset 0 1px 3px #00000055;
+        }
+        .progress-fill {
+            width: 0%;
+            height: 100%;
+            background: linear-gradient(90deg, #f0a34b, #ffd966);
+            border-radius: 20px;
+            transition: width 0.1s linear;
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            padding-right: 8px;
+            color: #1e1a0c;
+            font-weight: bold;
+            font-size: 0.85rem;
+        }
+        .timer-digits {
+            font-family: monospace;
+            font-size: 1.6rem;
+            font-weight: bold;
+            background: #000000aa;
+            padding: 0 12px;
+            border-radius: 30px;
+            color: #ffc285;
+            min-width: 70px;
+            text-align: center;
+        }
+
+        .info-panel {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            margin-top: 12px;
+            margin-bottom: 12px;
+            background: #0f121c;
+            padding: 12px 18px;
+            border-radius: 40px;
+        }
+
+        .stats {
+            display: flex;
+            gap: 20px;
+            background: #00000066;
+            padding: 5px 14px;
+            border-radius: 32px;
+            flex-wrap: wrap;
+        }
+
+        .stat {
+            background: #1e2a2f;
+            padding: 4px 12px;
+            border-radius: 32px;
+            color: #e3f2f5;
+            font-size: 1rem;
+        }
+
+        .stat span {
+            color: #ffd966;
+            font-weight: bold;
+        }
+
+        .build-bar {
+            display: flex;
+            gap: 10px;
+            background: #0b0e16;
+            padding: 5px 15px;
+            border-radius: 48px;
+            flex-wrap: wrap;
+        }
+
+        .build-btn {
+            background: #2a3b44;
+            border: none;
+            font-family: monospace;
+            font-weight: bold;
+            font-size: 0.9rem;
+            padding: 5px 14px;
+            border-radius: 32px;
+            color: #c0e0e8;
+            cursor: pointer;
+            transition: 0.1s linear;
+        }
+
+        .build-btn.active {
+            background: #4f8a9e;
+            color: white;
+            box-shadow: 0 0 8px #6ab0c0;
+        }
+
+        .restart-btn {
+            background: #a13e2d;
+            color: white;
+            border: none;
+            padding: 5px 18px;
+            border-radius: 32px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .controls-hint {
+            display: flex;
+            gap: 12px;
+            margin-top: 8px;
+            font-size: 10px;
+            color: #9bb7c2;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+    </style>
+</head>
+<body>
+<div>
+    <div class="game-container">
+        <!-- Улучшенный таймер между волнами (в край экрана) -->
+        <div class="timer-bar-container">
+            <div class="timer-label">⏳ ДО ВОЛНЫ</div>
+            <div class="progress-wrapper">
+                <div class="progress-fill" id="waveProgressFill" style="width:0%">0%</div>
+            </div>
+            <div class="timer-digits" id="bigWaveTimer">0</div>
+        </div>
+
+        <canvas id="gameCanvas" width="600" height="600"></canvas>
+        
+        <div class="info-panel">
+            <div class="stats">
+                <div class="stat">🔩 МЕТАЛЛ: <span id="metalAmount">100</span></div>
+                <div class="stat">🌊 ВОЛНА: <span id="waveNum">1</span></div>
+                <div class="stat">🏰 ПРОЧНОСТЬ ЯДРА: <span id="coreHp">100</span></div>
+            </div>
+            <div class="build-bar">
+                <button id="btnMiner" class="build-btn">⛏️ ШАХТЁР (20)</button>
+                <button id="btnConveyor" class="build-btn">🔀 КОНВЕЙЕР (5)</button>
+                <button id="btnTurret" class="build-btn">🔫 ТУРЕЛЬ (30)</button>
+                <button id="btnWall" class="build-btn">🧱 СТЕНА (15)</button>
+            </div>
+            <button id="restartGame" class="restart-btn">⟳ ПЕРЕЗАПУСК</button>
+        </div>
+        <div class="controls-hint">
+            <span>💡 Нажми на конвейер, чтобы повернуть</span>
+            <span>⌨️ 1-4 выбор блока / R D L U направление</span>
+            <span>🧱 Стены блокируют врагов, враги их разрушают (30 HP)</span>
+            <span>💰 Shift+клик — продажа (полцены)</span>
+        </div>
+    </div>
+</div>
+
+<script>
+    (function(){
+        // ---------- КОНФИГУРАЦИЯ ----------
+        const SIZE = 12;
+        const CELL_SIZE = 50;
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // рудные клетки
+        const oreCells = new Set();
+        const orePositions = [[1,1],[2,3],[4,2],[6,5],[8,7],[3,8]];
+        orePositions.forEach(([x,y]) => oreCells.add(`${x},${y}`));
+
+        const CORE_X = 10, CORE_Y = 10;
+
+        // ---------- СОСТОЯНИЕ ----------
+        let metal = 100;
+        let coreHP = 100;
+        let currentWave = 1;
+        let enemies = [];
+        let gameOver = false;
+        let gameLoopInterval = null;
+        
+        // Таймер между волнами
+        let betweenWaveTimer = 0;          // секунды до следующей волны
+        const BETWEEN_WAVE_DURATION = 10;   // 10 сек после волны
+        const PRE_FIRST_WAVE_DELAY = 15;    // 15 сек подготовки
+        
+        // Стены имеют дополнительное поле hp (только для типа 'wall')
+        let grid = Array(SIZE).fill().map(() => Array(SIZE).fill(null));
+        let items = Array(SIZE).fill().map(() => Array(SIZE).fill(false));
+        let turretCooldown = Array(SIZE).fill().map(() => Array(SIZE).fill(0));
+        let minerProductionTimer = Array(SIZE).fill().map(() => Array(SIZE).fill(0));
+        
+        let selectedBuild = 'miner';
+        let conveyorDirection = 'right';
+        let enemyMoveAcc = 0;
+        let hoverCell = null;
+        
+        // ----- ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ -----
+        function isCoreCell(x,y) { return x === CORE_X && y === CORE_Y; }
+        
+        function initCore() {
+            grid[CORE_X][CORE_Y] = { type: 'core' };
+        }
+        
+        function updateUI() {
+            document.getElementById('metalAmount').innerText = Math.floor(metal);
+            document.getElementById('waveNum').innerText = currentWave;
+            document.getElementById('coreHp').innerText = Math.max(0, coreHP);
+            
+            // обновляем кнопки
+            document.getElementById('btnMiner').classList.toggle('active', selectedBuild === 'miner');
+            document.getElementById('btnConveyor').classList.toggle('active', selectedBuild === 'conveyor');
+            document.getElementById('btnTurret').classList.toggle('active', selectedBuild === 'turret');
+            document.getElementById('btnWall').classList.toggle('active', selectedBuild === 'wall');
+            
+            // направление конвейера
+            let dirSymbol = { right:'➡️', down:'⬇️', left:'⬅️', up:'⬆️' }[conveyorDirection];
+            const dirSpan = document.getElementById('dirDisplay');
+            if (dirSpan) dirSpan.innerHTML = `${dirSymbol} ${conveyorDirection[0].toUpperCase()}`;
+        }
+        
+        // --- ЛОГИКА СТЕН (враги атакуют их, если путь заблокирован) ---
+        // Функция атаки стены: враг стоит на соседней клетке и пытается войти в стену
+        // Возвращает true, если стена разрушена и враг может занять клетку
+        function enemyAttackWall(wallX, wallY, enemyDamage = 10) {
+            const wall = grid[wallX][wallY];
+            if (!wall || wall.type !== 'wall') return false;
+            wall.hp = (wall.hp || 30) - enemyDamage;
+            if (wall.hp <= 0) {
+                // стена разрушена
+                grid[wallX][wallY] = null;
+                return true; // стена исчезла, можно занять клетку
+            }
+            return false; // стена ещё стоит
+        }
+        
+        // Изменённое движение врагов с учётом стен
+        function moveEnemies() {
+            if (gameOver) return;
+            if (betweenWaveTimer > 0) return; // в режиме ожидания врагов нет
+            
+            const newEnemies = [];
+            for (let enemy of enemies) {
+                let nx = enemy.x, ny = enemy.y;
+                // определяем следующую клетку по маршруту
+                if (nx < CORE_X) {
+                    nx++;
+                } else if (ny < CORE_Y) {
+                    ny++;
+                } else {
+                    // уже у ядра — атака
+                    coreHP -= 10;
+                    if (coreHP <= 0) { coreHP = 0; gameOver = true; updateUI(); draw(); return; }
+                    updateUI();
+                    continue;
+                }
+                
+                // если следующая клетка — ядро, атакуем
+                if (nx === CORE_X && ny === CORE_Y) {
+                    coreHP -= 10;
+                    if (coreHP <= 0) { coreHP = 0; gameOver = true; updateUI(); draw(); return; }
+                    updateUI();
+                    continue;
+                }
+                
+                // проверяем, есть ли на пути стена
+                const targetCell = grid[nx][ny];
+                if (targetCell && targetCell.type === 'wall') {
+                    // атакуем стену
+                    const destroyed = enemyAttackWall(nx, ny, 10);
+                    if (destroyed) {
+                        // стена разрушена, враг занимает её место в этом же тике
+                        newEnemies.push({ ...enemy, x: nx, y: ny });
+                    } else {
+                        // стена выдержала, враг остаётся на месте
+                        newEnemies.push({ ...enemy, x: enemy.x, y: enemy.y });
+                    }
+                } else {
+                    // обычное движение
+                    newEnemies.push({ ...enemy, x: nx, y: ny });
+                }
+            }
+            enemies = newEnemies;
+            updateUI();
+        }
+        
+        // --- ЛОГИКА ВОЛН И ТАЙМЕРА (с прогресс-баром) ---
+        function startWave() {
+            const enemyCount = 3 + (currentWave - 1) * 2;
+            const enemyHP = 10 + (currentWave - 1) * 5;
+            const newEnemies = [];
+            for (let i = 0; i < enemyCount; i++) {
+                newEnemies.push({ x: 0, y: 0, hp: enemyHP, maxHp: enemyHP });
+            }
+            enemies = newEnemies;
+            betweenWaveTimer = 0;
+            updateTimerDisplay();
+            updateUI();
+        }
+        
+        function finishWave() {
+            if (betweenWaveTimer <= 0 && enemies.length === 0 && !gameOver) {
+                betweenWaveTimer = BETWEEN_WAVE_DURATION;
+                updateTimerDisplay();
+                updateUI();
+            }
+        }
+        
+        function nextWave() {
+            currentWave++;
+            startWave();
+        }
+        
+        function updateWaveLogic(deltaSec) {
+            if (gameOver) return;
+            if (betweenWaveTimer > 0) {
+                betweenWaveTimer -= deltaSec;
+                if (betweenWaveTimer <= 0) {
+                    betweenWaveTimer = 0;
+                    if (currentWave === 1 && enemies.length === 0) {
+                        startWave();
+                    } else {
+                        nextWave();
+                    }
+                }
+                updateTimerDisplay();
+                updateUI();
+                return;
+            }
+            if (enemies.length === 0 && betweenWaveTimer === 0) {
+                finishWave();
+            }
+        }
+        
+        function updateTimerDisplay() {
+            const timerSec = betweenWaveTimer > 0 ? Math.ceil(betweenWaveTimer) : 0;
+            const bigEl = document.getElementById('bigWaveTimer');
+            if (bigEl) bigEl.innerText = timerSec;
+            // прогресс-бар
+            let maxTime = 0;
+            if (betweenWaveTimer > 0) {
+                if (currentWave === 1 && enemies.length === 0 && betweenWaveTimer <= PRE_FIRST_WAVE_DELAY) {
+                    maxTime = PRE_FIRST_WAVE_DELAY;
+                } else {
+                    maxTime = BETWEEN_WAVE_DURATION;
+                }
+                let percent = (betweenWaveTimer / maxTime) * 100;
+                percent = Math.min(100, Math.max(0, percent));
+                const fillEl = document.getElementById('waveProgressFill');
+                if (fillEl) {
+                    fillEl.style.width = `${100 - percent}%`;
+                    fillEl.innerText = `${Math.floor(100 - percent)}%`;
+                }
+            } else {
+                const fillEl = document.getElementById('waveProgressFill');
+                if (fillEl) {
+                    fillEl.style.width = '0%';
+                    fillEl.innerText = 'БОЙ';
+                }
+            }
+        }
+        
+        // --- ОСТАЛЬНАЯ МЕХАНИКА (тут без изменений, кроме добавления стены)---
+        function processTurrets() {
+            if (gameOver) return;
+            if (betweenWaveTimer > 0) return;
+            for (let i = 0; i < SIZE; i++) {
+                for (let j = 0; j < SIZE; j++) {
+                    const cell = grid[i][j];
+                    if (cell && cell.type === 'turret') {
+                        if (turretCooldown[i][j] > 0) {
+                            turretCooldown[i][j]--;
+                            continue;
+                        }
+                        let closestIdx = -1, minDist = Infinity;
+                        for (let idx = 0; idx < enemies.length; idx++) {
+                            const e = enemies[idx];
+                            const dist = Math.abs(e.x - i) + Math.abs(e.y - j);
+                            if (dist <= 2 && dist < minDist) {
+                                minDist = dist;
+                                closestIdx = idx;
+                            }
+                        }
+                        if (closestIdx !== -1) {
+                            const enemy = enemies[closestIdx];
+                            enemy.hp -= 8;
+                            turretCooldown[i][j] = 4;
+                            if (enemy.hp <= 0) {
+                                metal += 5;
+                                enemies.splice(closestIdx, 1);
+                                updateUI();
+                                if (enemies.length === 0 && betweenWaveTimer === 0) finishWave();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        
+        function processMiners() {
+            if (gameOver) return;
+            for (let i = 0; i < SIZE; i++) {
+                for (let j = 0; j < SIZE; j++) {
+                    const cell = grid[i][j];
+                    if (cell && cell.type === 'miner' && oreCells.has(`${i},${j}`)) {
+                        minerProductionTimer[i][j]++;
+                        if (minerProductionTimer[i][j] >= 15) {
+                            minerProductionTimer[i][j] = 0;
+                            const neighbors = [[i+1,j],[i-1,j],[i,j+1],[i,j-1]];
+                            for (let [nx, ny] of neighbors) {
+                                if (nx>=0 && nx<SIZE && ny>=0 && ny<SIZE) {
+                                    if (isCoreCell(nx, ny)) {
+                                        metal += 1;
+                                        updateUI();
+                                        break;
+                                    }
+                                    const neighborCell = grid[nx][ny];
+                                    if (neighborCell && neighborCell.type === 'conveyor' && !items[nx][ny]) {
+                                        items[nx][ny] = true;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        
+        function processConveyors() {
+            if (gameOver) return;
+            const newItems = items.map(row => [...row]);
+            for (let i = 0; i < SIZE; i++) {
+                for (let j = 0; j < SIZE; j++) {
+                    const cell = grid[i][j];
+                    if (cell && cell.type === 'conveyor' && items[i][j]) {
+                        let dx = 0, dy = 0;
+                        switch(cell.direction) {
+                            case 'right': dx = 1; break;
+                            case 'left': dx = -1; break;
+                            case 'down': dy = 1; break;
+                            case 'up': dy = -1; break;
+                        }
+                        const nx = i + dx, ny = j + dy;
+                        if (nx >= 0 && nx < SIZE && ny >= 0 && ny < SIZE) {
+                            const target = grid[nx][ny];
+                            if (target && target.type === 'core') {
+                                metal += 1;
+                                newItems[i][j] = false;
+                                updateUI();
+                            }
+                            else if (target && target.type === 'conveyor' && !items[nx][ny]) {
+                                newItems[nx][ny] = true;
+                                newItems[i][j] = false;
+                            }
+                        }
+                    }
+                }
+            }
+            items = newItems;
+        }
+        
+        function gameTick() {
+            if (gameOver) { draw(); return; }
+            enemyMoveAcc++;
+            if (enemyMoveAcc >= 5) {
+                enemyMoveAcc = 0;
+                moveEnemies();
+                if (gameOver) { draw(); return; }
+            }
+            processTurrets();
+            if (gameOver) { draw(); return; }
+            processMiners();
+            processConveyors();
+            updateWaveLogic(0.2);
+            if (coreHP <= 0) gameOver = true;
+            updateUI();
+            draw();
+        }
+        
+        // --- СТРОИТЕЛЬСТВО И ПРОДАЖА (добавлена стена)---
+        function getRefundCost(type) {
+            if (type === 'miner') return 10;
+            if (type === 'conveyor') return 2;
+            if (type === 'turret') return 15;
+            if (type === 'wall') return 7;
+            return 0;
+        }
+        
+        function sellBuilding(x, y) {
+            const cell = grid[x][y];
+            if (!cell || cell.type === 'core') return false;
+            const refund = getRefundCost(cell.type);
+            metal += refund;
+            grid[x][y] = null;
+            items[x][y] = false;
+            turretCooldown[x][y] = 0;
+            minerProductionTimer[x][y] = 0;
+            updateUI();
+            draw();
+            return true;
+        }
+        
+        function canBuild(type, x, y) {
+            if (gameOver) return false;
+            if (isCoreCell(x,y)) return false;
+            if (grid[x][y] !== null) return false;
+            if (type === 'miner') return oreCells.has(`${x},${y}`) && metal >= 20;
+            if (type === 'conveyor') return metal >= 5;
+            if (type === 'turret') return metal >= 30;
+            if (type === 'wall') return metal >= 15;
+            return false;
+        }
+        
+        function buildBlock(type, x, y) {
+            if (!canBuild(type, x, y)) return false;
+            if (type === 'miner') {
+                grid[x][y] = { type: 'miner' };
+                metal -= 20;
+                minerProductionTimer[x][y] = 0;
+            } else if (type === 'conveyor') {
+                grid[x][y] = { type: 'conveyor', direction: conveyorDirection };
+                metal -= 5;
+                items[x][y] = false;
+            } else if (type === 'turret') {
+                grid[x][y] = { type: 'turret' };
+                metal -= 30;
+                turretCooldown[x][y] = 0;
+            } else if (type === 'wall') {
+                grid[x][y] = { type: 'wall', hp: 30 };
+                metal -= 15;
+            }
+            updateUI();
+            draw();
+            return true;
+        }
+        
+        function rotateConveyor(x,y) {
+            const cell = grid[x][y];
+            if (cell && cell.type === 'conveyor') {
+                const dirs = ['right', 'down', 'left', 'up'];
+                let idx = dirs.indexOf(cell.direction);
+                cell.direction = dirs[(idx+1) % 4];
+                draw();
+                return true;
+            }
+            return false;
+        }
+        
+        // --- ОТРИСОВКА (стены отображаются серыми с HP)---
+        function draw() {
+            if (!ctx) return;
+            ctx.clearRect(0, 0, 600, 600);
+            for (let i = 0; i < SIZE; i++) {
+                for (let j = 0; j < SIZE; j++) {
+                    const x = i * CELL_SIZE, y = j * CELL_SIZE;
+                    const cell = grid[i][j];
+                    const hasOre = oreCells.has(`${i},${j}`);
+                    
+                    if (isCoreCell(i,j)) {
+                        ctx.fillStyle = '#5a6e7a';
+                        ctx.fillRect(x, y, CELL_SIZE-1, CELL_SIZE-1);
+                        ctx.fillStyle = '#c0dbe8';
+                        ctx.font = "bold 20px monospace";
+                        ctx.fillText("⚙️", x+12, y+35);
+                    } 
+                    else if (cell && cell.type === 'miner') {
+                        ctx.fillStyle = '#1e4f6e';
+                        ctx.fillRect(x, y, CELL_SIZE-1, CELL_SIZE-1);
+                        ctx.fillStyle = '#62b5d4';
+                        ctx.font = "24px monospace";
+                        ctx.fillText("⛏️", x+12, y+38);
+                        if (hasOre) ctx.fillStyle = '#ffcc88', ctx.beginPath(), ctx.arc(x+40, y+12, 6, 0, 2*Math.PI), ctx.fill();
+                    }
+                    else if (cell && cell.type === 'conveyor') {
+                        ctx.fillStyle = '#3e7c8f';
+                        ctx.fillRect(x, y, CELL_SIZE-1, CELL_SIZE-1);
+                        ctx.fillStyle = '#9fd3e6';
+                        ctx.beginPath();
+                        const midX = x+25, midY = y+25, dir = cell.direction;
+                        if (dir === 'right') { ctx.moveTo(midX-10, midY); ctx.lineTo(midX+10, midY); ctx.lineTo(midX+4, midY-6); ctx.moveTo(midX+10, midY); ctx.lineTo(midX+4, midY+6); }
+                        else if (dir === 'left') { ctx.moveTo(midX+10, midY); ctx.lineTo(midX-10, midY); ctx.lineTo(midX-4, midY-6); ctx.moveTo(midX-10, midY); ctx.lineTo(midX-4, midY+6); }
+                        else if (dir === 'down') { ctx.moveTo(midX, midY-10); ctx.lineTo(midX, midY+10); ctx.lineTo(midX-6, midY+4); ctx.moveTo(midX, midY+10); ctx.lineTo(midX+6, midY+4); }
+                        else { ctx.moveTo(midX, midY+10); ctx.lineTo(midX, midY-10); ctx.lineTo(midX-6, midY-4); ctx.moveTo(midX, midY-10); ctx.lineTo(midX+6, midY-4); }
+                        ctx.strokeStyle = '#fff3cf'; ctx.lineWidth = 3; ctx.stroke();
+                        if (items[i][j]) { ctx.fillStyle = '#ffd966'; ctx.beginPath(); ctx.arc(midX, midY, 8, 0, 2*Math.PI); ctx.fill(); ctx.fillStyle = '#aa8439'; ctx.fillText("●", midX-3, midY+4); }
+                    }
+                    else if (cell && cell.type === 'turret') {
+                        ctx.fillStyle = '#b13e3e';
+                        ctx.fillRect(x, y, CELL_SIZE-1, CELL_SIZE-1);
+                        ctx.fillStyle = '#ff8a6f';
+                        ctx.font = "26px monospace";
+                        ctx.fillText("🔫", x+10, y+38);
+                        if (hoverCell && hoverCell.x === i && hoverCell.y === j) {
+                            ctx.globalAlpha = 0.4; ctx.beginPath(); ctx.arc(x+25, y+25, CELL_SIZE*2, 0, 2*Math.PI); ctx.fillStyle = '#ffaa66'; ctx.fill(); ctx.globalAlpha = 1;
+                        }
+                    }
+                    else if (cell && cell.type === 'wall') {
+                        ctx.fillStyle = '#6b5e4a';
+                        ctx.fillRect(x, y, CELL_SIZE-1, CELL_SIZE-1);
+                        ctx.fillStyle = '#b9a77a';
+                        ctx.fillRect(x+5, y+5, CELL_SIZE-11, CELL_SIZE-11);
+                        ctx.fillStyle = '#d9c48b';
+                        ctx.font = "bold 14px monospace";
+                        ctx.fillText(`🛡️${cell.hp || 30}`, x+8, y+32);
+                    }
+                    else {
+                        ctx.fillStyle = '#1f3a2f';
+                        ctx.fillRect(x, y, CELL_SIZE-1, CELL_SIZE-1);
+                        if (hasOre) { ctx.fillStyle = '#bda46b'; ctx.fillRect(x+35, y+8, 8, 8); ctx.fillStyle = '#f5cb8b'; ctx.fillText("✨", x+38, y+18); }
+                    }
+                    ctx.strokeStyle = '#2c4c3c';
+                    ctx.strokeRect(x, y, CELL_SIZE, CELL_SIZE);
+                }
+            }
+            // враги
+            for (let e of enemies) {
+                const ex = e.x * CELL_SIZE, ey = e.y * CELL_SIZE;
+                ctx.fillStyle = '#e34d4d';
+                ctx.fillRect(ex+5, ey+8, 40, 40);
+                ctx.fillStyle = '#aa2e2e';
+                ctx.fillRect(ex+8, ey+12, 34, 32);
+                ctx.fillStyle = '#ffcd94';
+                ctx.font = "bold 14px monospace";
+                ctx.fillText(`💀 ${e.hp}`, ex+12, ey+32);
+                const hpPercent = e.hp / e.maxHp;
+                ctx.fillStyle = '#831010';
+                ctx.fillRect(ex+5, ey+4, 40, 6);
+                ctx.fillStyle = '#6fdf6f';
+                ctx.fillRect(ex+5, ey+4, 40 * hpPercent, 5);
+            }
+            // затемнение при таймере
+            if (betweenWaveTimer > 0 && !gameOver) {
+                ctx.fillStyle = 'rgba(0,0,0,0.5)';
+                ctx.fillRect(0, 0, 600, 600);
+                ctx.fillStyle = '#ffffaa';
+                ctx.font = 'bold 22px monospace';
+                ctx.fillText(`⚔️ ПОДГОТОВКА: ${Math.ceil(betweenWaveTimer)}с`, 180, 300);
+            }
+            if (gameOver) {
+                ctx.fillStyle = 'rgba(0,0,0,0.8)';
+                ctx.fillRect(0, 0, 600, 600);
+                ctx.fillStyle = '#ffb882';
+                ctx.font = 'bold 28px monospace';
+                ctx.fillText("ИГРА ОКОНЧЕНА", 190, 280);
+                ctx.font = '16px monospace';
+                ctx.fillText("Нажми ПЕРЕЗАПУСК", 220, 350);
+            }
+        }
+        
+        // --- ВВОД И СБРОС ---
+        function getMouseGrid(e) {
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width;
+            const scaleY = canvas.height / rect.height;
+            const mx = (e.clientX - rect.left) * scaleX;
+            const my = (e.clientY - rect.top) * scaleY;
+            const gx = Math.floor(mx / CELL_SIZE), gy = Math.floor(my / CELL_SIZE);
+            if (gx>=0 && gx<SIZE && gy>=0 && gy<SIZE) return { x: gx, y: gy };
+            return null;
+        }
+        
+        function onCanvasClick(e) {
+            if (gameOver) return;
+            const pos = getMouseGrid(e);
+            if (!pos) return;
+            const { x, y } = pos;
+            if (e.shiftKey && grid[x][y] && grid[x][y].type !== 'core') {
+                sellBuilding(x, y);
+                return;
+            }
+            const clicked = grid[x][y];
+            if (clicked && clicked.type === 'conveyor') {
+                rotateConveyor(x, y);
+            } else if (!clicked && !isCoreCell(x, y)) {
+                buildBlock(selectedBuild, x, y);
+            }
+        }
+        
+        function onCanvasMove(e) {
+            const pos = getMouseGrid(e);
+            if (pos && (selectedBuild === 'turret' || (grid[pos.x] && grid[pos.x][pos.y] && grid[pos.x][pos.y].type === 'turret'))) {
+                hoverCell = pos;
+            } else {
+                hoverCell = null;
+            }
+            draw();
+        }
+        
+        function resetGame() {
+            if (gameLoopInterval) clearInterval(gameLoopInterval);
+            metal = 100;
+            coreHP = 100;
+            currentWave = 1;
+            enemies = [];
+            gameOver = false;
+            betweenWaveTimer = PRE_FIRST_WAVE_DELAY;
+            enemyMoveAcc = 0;
+            selectedBuild = 'miner';
+            conveyorDirection = 'right';
+            grid = Array(SIZE).fill().map(() => Array(SIZE).fill(null));
+            items = Array(SIZE).fill().map(() => Array(SIZE).fill(false));
+            turretCooldown = Array(SIZE).fill().map(() => Array(SIZE).fill(0));
+            minerProductionTimer = Array(SIZE).fill().map(() => Array(SIZE).fill(0));
+            initCore();
+            updateTimerDisplay();
+            updateUI();
+            draw();
+            if (gameLoopInterval === null) gameLoopInterval = setInterval(gameTick, 200);
+        }
+        
+        function bindUI() {
+            document.getElementById('btnMiner').onclick = () => { selectedBuild = 'miner'; updateUI(); draw(); };
+            document.getElementById('btnConveyor').onclick = () => { selectedBuild = 'conveyor'; updateUI(); draw(); };
+            document.getElementById('btnTurret').onclick = () => { selectedBuild = 'turret'; updateUI(); draw(); };
+            document.getElementById('btnWall').onclick = () => { selectedBuild = 'wall'; updateUI(); draw(); };
+            document.getElementById('restartGame').onclick = () => resetGame();
+            window.addEventListener('keydown', (e) => {
+                if (selectedBuild === 'conveyor') {
+                    const key = e.key.toLowerCase();
+                    if (key === 'r') conveyorDirection = 'right';
+                    else if (key === 'd') conveyorDirection = 'down';
+                    else if (key === 'l') conveyorDirection = 'left';
+                    else if (key === 'u') conveyorDirection = 'up';
+                    updateUI(); draw();
+                }
+                if (e.key === '1') { selectedBuild = 'miner'; updateUI(); draw(); }
+                if (e.key === '2') { selectedBuild = 'conveyor'; updateUI(); draw(); }
+                if (e.key === '3') { selectedBuild = 'turret'; updateUI(); draw(); }
+                if (e.key === '4') { selectedBuild = 'wall'; updateUI(); draw(); }
+            });
+            canvas.addEventListener('click', onCanvasClick);
+            canvas.addEventListener('mousemove', onCanvasMove);
+            canvas.addEventListener('mouseleave', () => { hoverCell = null; draw(); });
+            // добавим отображение направления в панели
+            const dirSpan = document.createElement('div');
+            dirSpan.id = 'dirDisplay';
+            dirSpan.className = 'dir-indicator';
+            dirSpan.style.background = '#1e2a2f';
+            dirSpan.style.padding = '4px 12px';
+            dirSpan.style.borderRadius = '32px';
+            document.querySelector('.build-bar').after(dirSpan);
+            updateUI();
+        }
+        
+        bindUI();
+        resetGame();
+    })();
+</script>
+</body>
+</html>
